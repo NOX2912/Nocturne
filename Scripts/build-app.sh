@@ -1,12 +1,13 @@
 #!/bin/bash
-# Baut build/Nocturne.app (Release, ad-hoc signiert).
+# Builds build/Nocturne.app (release, ad-hoc signed).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 swift build -c release
 APP=build/Nocturne.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp .build/release/Nocturne "$APP/Contents/MacOS/Nocturne"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -16,6 +17,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleName</key><string>Nocturne</string>
     <key>CFBundleIdentifier</key><string>dev.nocturne.app</string>
     <key>CFBundleExecutable</key><string>Nocturne</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>de</string></array>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
@@ -25,4 +29,4 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 codesign --force --sign - "$APP"
-echo "Fertig: $APP"
+echo "Done: $APP"
