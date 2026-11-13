@@ -1,0 +1,131 @@
+import AppKit
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var signalSources: [DispatchSourceSignal] = []
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        for sig in [SIGTERM, SIGINT, SIGHUP] {
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler {
+                NocturneModel.emergencyRelease()
+                exit(0)
+            }
+            source.resume()
+            signalSources.append(source)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        NocturneModel.emergencyRelease()
+    }
+}
+
+@main
+struct NocturneApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var model = NocturneModel()
+
+    init() {
+        guard CommandLine.arguments.contains("--diagnose") else { return }
+        let t = System.temperature()
+        print("Temperatur:    \(t.map { String(format: "%.1f °C (%@)", $0.celsius, $0.sensor) } ?? "nicht lesbar")")
+        print("Deckel zu:     \(System.lidClosed())")
+        print("Thermal state: \(ProcessInfo.processInfo.thermalState.rawValue) (0 nominal … 3 kritisch)")
+        print("sudo-Regel:    \(FileManager.default.fileExists(atPath: System.sudoersPath) ? "installiert" : "fehlt")")
+        exit(0)
+    }
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuView(model: model)
+        } label: {
+            Image(systemName: model.isActive ? "moon.stars.fill" : "moon")
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+struct MenuView: View {
+    @ObservedObject var model: NocturneModel
+    @State private var customDuration = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: Binding(get: { model.isActive }, set: { _ in model.toggle() })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nocturne").font(.headline)
+                    Text(statusText).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.switch)
+            .disabled(model.isBusy)
+
+            if let message = model.message {
+                Text(message).font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+
+            Picker("Dauer", selection: durationSelection) {
+                ForEach(NocturneModel.presets, id: \.self) { Text(Self.format(minutes: $0)).tag($0) }
+                Text("Unbegrenzt").tag(0)
+                Text("Eigene …").tag(-1)
+            }
+            if customDuration {
+                Stepper(value: $model.durationMinutes, in: 5...1440, step: 5) {
+                    Text(Self.format(minutes: model.durationMinutes)).monospacedDigit()
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("Schlafen ab")
+                    Spacer()
+                    Text("\(Int(model.thresholdCelsius)) °C").monospacedDigit()
+                }
+                Slider(value: $model.thresholdCelsius, in: 60...105, step: 1)
+                Text("Aktuell: \(model.temperature.map { "\(Int($0)) °C" } ?? "–")")
+                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+
+            Divider()
+
+            Button("Nocturne beenden") { NSApp.terminate(nil) }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(width: 270)
+        .onAppear {
+            model.refresh()
+            customDuration = model.durationMinutes != 0 && !NocturneModel.presets.contains(model.durationMinutes)
+        }
+    }
+
+    private var durationSelection: Binding<Int> {
+        Binding(
+            get: { customDuration ? -1 : model.durationMinutes },
+            set: { value in
+                customDuration = value == -1
+                if value >= 0 { model.durationMinutes = value }
+                else if model.durationMinutes == 0 { model.durationMinutes = 90 }
+            })
+    }
+
+    private var statusText: String {
+        if model.isBusy { return "Wird aktiviert …" }
+        guard model.isActive else { return "Aus – Mac schläft beim Zuklappen" }
+        guard let end = model.endDate else { return "Aktiv – bleibt beim Zuklappen wach" }
+        return "Aktiv bis \(end.formatted(date: .omitted, time: .shortened))"
+    }
+
+    static func format(minutes: Int) -> String {
+        let h = minutes / 60, m = minutes % 60
+        if h == 0 { return "\(m) Minuten" }
+        if m == 0 { return h == 1 ? "1 Stunde" : "\(h) Stunden" }
+        return "\(h) h \(m) min"
+    }
+}
