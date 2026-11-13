@@ -41,7 +41,7 @@ final class NocturneModel: ObservableObject {
     func start() {
         guard !isActive, !isBusy else { return }
         if let t = System.temperature()?.celsius, t >= thresholdCelsius {
-            message = "Zu warm zum Aktivieren (\(Int(t)) °C)."
+            message = L("Too warm to activate (\(Int(t)) °C).", "Zu warm zum Aktivieren (\(Int(t)) °C).")
             return
         }
         isBusy = true
@@ -52,7 +52,7 @@ final class NocturneModel: ObservableObject {
             }.value
             isBusy = false
             guard ok else {
-                message = "Aktivierung fehlgeschlagen – Admin-Freigabe nötig."
+                message = L("Activation failed – admin approval required.", "Aktivierung fehlgeschlagen – Admin-Freigabe nötig.")
                 return
             }
             defaults.set(true, forKey: Self.wasActiveKey)
@@ -61,7 +61,7 @@ final class NocturneModel: ObservableObject {
             rearm()
             // Verhindert, dass macOS die App (und damit die Überwachung) per App Nap drosselt.
             activity = ProcessInfo.processInfo.beginActivity(
-                options: [.userInitiated, .idleSystemSleepDisabled], reason: "Nocturne hält den Mac wach")
+                options: [.userInitiated, .idleSystemSleepDisabled], reason: "Nocturne keeps the Mac awake")
             let t = Timer(timeInterval: Self.tickInterval, repeats: true) { _ in
                 Task { @MainActor in self.tick() }
             }
@@ -82,7 +82,9 @@ final class NocturneModel: ObservableObject {
         self.message = message
         let released = System.setSleepDisabled(false)
         if released { defaults.set(false, forKey: Self.wasActiveKey) }
-        else { self.message = "Schlafsperre konnte nicht gelöst werden! Bitte „sudo pmset -a disablesleep 0“ ausführen." }
+        else { self.message = L(
+            "Could not release the sleep lock! Please run “sudo pmset -a disablesleep 0”.",
+            "Schlafsperre konnte nicht gelöst werden! Bitte „sudo pmset -a disablesleep 0“ ausführen.") }
         if sleep { System.sleepNow() }
     }
 
@@ -112,12 +114,13 @@ final class NocturneModel: ObservableObject {
         defer { lidWasClosed = closed }
 
         if overheated {
-            let t = temperature.map { "\(Int($0)) °C" } ?? "kritisch"
-            stop(message: "Überhitzungsschutz ausgelöst (\(t)) – Mac wurde schlafen gelegt.", sleep: true)
+            let t = temperature.map { "\(Int($0)) °C" } ?? L("critical", "kritisch")
+            stop(message: L("Overheat protection triggered (\(t)) – Mac was put to sleep.",
+                            "Überhitzungsschutz ausgelöst (\(t)) – Mac wurde schlafen gelegt."), sleep: true)
         } else if let endDate, Date() >= endDate {
             // Bei offenem Deckel wird niemand mitten in der Arbeit schlafen gelegt;
             // der Mac folgt dann wieder seinen normalen Energieeinstellungen.
-            stop(message: "Zeit abgelaufen.", sleep: closed)
+            stop(message: L("Time is up.", "Zeit abgelaufen."), sleep: closed)
         } else if closed && !lidWasClosed {
             System.displaySleepNow()
         }

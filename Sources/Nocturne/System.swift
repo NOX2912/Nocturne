@@ -36,7 +36,8 @@ enum System {
         let shell = "f=$(mktemp) && printf '%s\\n' '\(rule)' > \"$f\" && visudo -cf \"$f\" "
             + "&& install -m 0440 -o root -g wheel \"$f\" \(sudoersPath); r=$?; rm -f \"$f\"; exit $r"
         let escaped = shell.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        let prompt = "Nocturne richtet einmalig die Berechtigung ein, den Ruhezustand ein- und auszuschalten."
+        let prompt = L("Nocturne sets up a one-time permission to turn sleep on and off.",
+                       "Nocturne richtet einmalig die Berechtigung ein, den Ruhezustand ein- und auszuschalten.")
         let script = "do shell script \"\(escaped)\" with prompt \"\(prompt)\" with administrator privileges"
         return run("/usr/bin/osascript", ["-e", script]) == 0
     }

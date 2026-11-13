@@ -30,10 +30,10 @@ struct NocturneApp: App {
     init() {
         guard CommandLine.arguments.contains("--diagnose") else { return }
         let t = System.temperature()
-        print("Temperatur:    \(t.map { String(format: "%.1f °C (%@)", $0.celsius, $0.sensor) } ?? "nicht lesbar")")
-        print("Deckel zu:     \(System.lidClosed())")
-        print("Thermal state: \(ProcessInfo.processInfo.thermalState.rawValue) (0 nominal … 3 kritisch)")
-        print("sudo-Regel:    \(FileManager.default.fileExists(atPath: System.sudoersPath) ? "installiert" : "fehlt")")
+        print("Temperature:   \(t.map { String(format: "%.1f °C (%@)", $0.celsius, $0.sensor) } ?? "unreadable")")
+        print("Lid closed:    \(System.lidClosed())")
+        print("Thermal state: \(ProcessInfo.processInfo.thermalState.rawValue) (0 nominal … 3 critical)")
+        print("sudo rule:     \(FileManager.default.fileExists(atPath: System.sudoersPath) ? "installed" : "missing")")
         exit(0)
     }
 
@@ -69,10 +69,10 @@ struct MenuView: View {
 
             Divider()
 
-            Picker("Dauer", selection: durationSelection) {
+            Picker(L("Duration", "Dauer"), selection: durationSelection) {
                 ForEach(NocturneModel.presets, id: \.self) { Text(Self.format(minutes: $0)).tag($0) }
-                Text("Unbegrenzt").tag(0)
-                Text("Eigene …").tag(-1)
+                Text(L("Unlimited", "Unbegrenzt")).tag(0)
+                Text(L("Custom …", "Eigene …")).tag(-1)
             }
             if customDuration {
                 Stepper(value: $model.durationMinutes, in: 5...1440, step: 5) {
@@ -82,18 +82,18 @@ struct MenuView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text("Schlafen ab")
+                    Text(L("Sleep at", "Schlafen ab"))
                     Spacer()
                     Text("\(Int(model.thresholdCelsius)) °C").monospacedDigit()
                 }
                 Slider(value: $model.thresholdCelsius, in: 60...105, step: 1)
-                Text("Aktuell: \(model.temperature.map { "\(Int($0)) °C" } ?? "–")")
+                Text("\(L("Current", "Aktuell")): \(model.temperature.map { "\(Int($0)) °C" } ?? "–")")
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
 
             Divider()
 
-            Button("Nocturne beenden") { NSApp.terminate(nil) }
+            Button(L("Quit Nocturne", "Nocturne beenden")) { NSApp.terminate(nil) }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
         }
@@ -116,16 +116,16 @@ struct MenuView: View {
     }
 
     private var statusText: String {
-        if model.isBusy { return "Wird aktiviert …" }
-        guard model.isActive else { return "Aus – Mac schläft beim Zuklappen" }
-        guard let end = model.endDate else { return "Aktiv – bleibt beim Zuklappen wach" }
-        return "Aktiv bis \(end.formatted(date: .omitted, time: .shortened))"
+        if model.isBusy { return L("Activating …", "Wird aktiviert …") }
+        guard model.isActive else { return L("Off – Mac sleeps when the lid closes", "Aus – Mac schläft beim Zuklappen") }
+        guard let end = model.endDate else { return L("On – stays awake with the lid closed", "Aktiv – bleibt beim Zuklappen wach") }
+        return "\(L("On until", "Aktiv bis")) \(end.formatted(date: .omitted, time: .shortened))"
     }
 
     static func format(minutes: Int) -> String {
         let h = minutes / 60, m = minutes % 60
-        if h == 0 { return "\(m) Minuten" }
-        if m == 0 { return h == 1 ? "1 Stunde" : "\(h) Stunden" }
+        if h == 0 { return "\(m) \(L("minutes", "Minuten"))" }
+        if m == 0 { return h == 1 ? L("1 hour", "1 Stunde") : "\(h) \(L("hours", "Stunden"))" }
         return "\(h) h \(m) min"
     }
 }
