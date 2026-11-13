@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -50,6 +51,7 @@ struct NocturneApp: App {
 struct MenuView: View {
     @ObservedObject var model: NocturneModel
     @State private var customDuration = false
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -58,6 +60,7 @@ struct MenuView: View {
                     Text("Nocturne").font(.headline)
                     Text(statusText).font(.caption).foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .toggleStyle(.switch)
             .disabled(model.isBusy)
@@ -86,12 +89,21 @@ struct MenuView: View {
                     Spacer()
                     Text("\(Int(model.thresholdCelsius)) °C").monospacedDigit()
                 }
-                Slider(value: $model.thresholdCelsius, in: 60...105, step: 1)
+                Slider(value: Binding(get: { model.thresholdCelsius },
+                                      set: { model.thresholdCelsius = $0.rounded() }), in: 60...105)
                 Text("\(L("Current", "Aktuell")): \(model.temperature.map { "\(Int($0)) °C" } ?? "–")")
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
 
             Divider()
+
+            Toggle(L("Launch at login", "Beim Anmelden starten"), isOn: Binding(
+                get: { launchAtLogin },
+                set: { enable in
+                    try? enable ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
+                    launchAtLogin = SMAppService.mainApp.status == .enabled
+                }))
+                .toggleStyle(.checkbox)
 
             Button(L("Quit Nocturne", "Nocturne beenden")) { NSApp.terminate(nil) }
                 .buttonStyle(.plain)
@@ -101,6 +113,7 @@ struct MenuView: View {
         .frame(width: 270)
         .onAppear {
             model.refresh()
+            launchAtLogin = SMAppService.mainApp.status == .enabled
             customDuration = model.durationMinutes != 0 && !NocturneModel.presets.contains(model.durationMinutes)
         }
     }
@@ -124,7 +137,7 @@ struct MenuView: View {
 
     static func format(minutes: Int) -> String {
         let h = minutes / 60, m = minutes % 60
-        if h == 0 { return "\(m) \(L("minutes", "Minuten"))" }
+        if h == 0 { return m == 1 ? L("1 minute", "1 Minute") : "\(m) \(L("minutes", "Minuten"))" }
         if m == 0 { return h == 1 ? L("1 hour", "1 Stunde") : "\(h) \(L("hours", "Stunden"))" }
         return "\(h) h \(m) min"
     }
